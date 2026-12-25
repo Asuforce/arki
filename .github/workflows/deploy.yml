@@ -28,19 +28,19 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: backend
           # ci の backend job と job 名が同じで、キーを共有すると ci が先に保存した debug の
           # cache に exact hit して release の成果物が保存されない。deploy 専用に分ける。
           shared-key: deploy
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -50,7 +50,7 @@ jobs:
       # インストール済みのバイナリを cache して使う（worker のバージョンが変われば作り直す）。
       - name: Cache worker-build
         id: worker-build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cargo/bin/worker-build
           key: worker-build-${{ runner.os }}-${{ hashFiles('backend/Cargo.lock', 'backend/wrangler.toml.example') }}
@@ -86,10 +86,10 @@ jobs:
       PUBLIC_IMAGE_BASE_URL: ${{ vars.ARKI_IMAGE_BASE_URL }}
       PUBLIC_SITE_TITLE: ${{ vars.ARKI_SITE_TITLE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
