@@ -3,7 +3,7 @@ import { verifyAccessJwt, AccessUnavailableError } from "./lib/access";
 import { devBypass, loadAccessConfig } from "./lib/access-config";
 import { isAdminRequest } from "./lib/admin-auth";
 import { loadAdminApi } from "./lib/admin-config";
-import { withEdgeCache, type EdgeCache } from "./lib/edge-cache";
+import { edgeCacheKey, withEdgeCache, type EdgeCache } from "./lib/edge-cache";
 
 declare global {
   namespace App {
@@ -44,7 +44,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // 認証つきの要求は、共有キャッシュに入れも、出しもしない
     const cache = request.headers.has("Authorization") ? undefined : (globalThis as { caches?: { default?: EdgeCache } }).caches?.default;
     const cfContext = (context.locals as { cfContext?: { waitUntil(p: Promise<unknown>): void } }).cfContext;
-    return withEdgeCache(request, cache, cfContext && ((p) => cfContext.waitUntil(p)), next);
+    return withEdgeCache(request, cache, cfContext && ((p) => cfContext.waitUntil(p)), next, edgeCacheKey(url));
   }
 
   if (devBypass()) {

@@ -17,14 +17,18 @@ async function fallbackOg(origin: string): Promise<Response> {
   try {
     const res = await fetch(fallbackUrl.toString(), { signal: AbortSignal.timeout(3000) });
     if (res.ok) {
-      const body = await res.arrayBuffer();
-      return new Response(body, {
-        status: 200,
-        headers: {
-          "Content-Type": res.headers.get("content-type") ?? "image/png",
-          "Cache-Control": OG_FALLBACK_CACHE_CONTROL,
-        },
-      });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (/^image\/png\b/i.test(contentType)) {
+        const body = await res.arrayBuffer();
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "Content-Type": contentType,
+            "Cache-Control": OG_FALLBACK_CACHE_CONTROL,
+          },
+        });
+      }
+      console.error(`OG fallback unexpected content-type: ${contentType}`);
     }
   } catch (error) {
     console.error("OG fallback fetch failed:", error);

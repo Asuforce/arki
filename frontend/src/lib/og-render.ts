@@ -6,6 +6,7 @@ import ddinDataUrl from "../assets/fonts/D-DIN-Bold.ttf?inline";
 import jbMonoDataUrl from "../assets/fonts/JetBrainsMono-Regular.ttf?inline";
 import {
   buildOgCard,
+  buildOgSubsetSource,
   fetchGoogleFontSubset,
   fitTitle,
   loadEmojiDataUri,
@@ -51,8 +52,11 @@ function ensureInitialized(): Promise<RuntimeAssets> {
 export async function renderOgPng(input: OgCardInput): Promise<Uint8Array> {
   const assets = await ensureInitialized();
   const fitted = fitTitle(input.title, OG_LEFT_WIDTH);
-  const category = input.category?.trim();
-  const subsetSource = [fitted.lines.join(""), input.siteTitle, category ?? "", category ? "·" : ""].join("");
+  const subsetSource = buildOgSubsetSource({
+    lines: fitted.lines,
+    siteTitle: input.siteTitle,
+    category: input.category,
+  });
   const jpFont = await fetchGoogleFontSubset(subsetSource);
 
   const fonts: Font[] = [

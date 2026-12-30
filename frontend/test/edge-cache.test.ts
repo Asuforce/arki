@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isCacheable, withEdgeCache, type EdgeCache } from "../src/lib/edge-cache.ts";
+import { edgeCacheKey, isCacheable, withEdgeCache, type EdgeCache } from "../src/lib/edge-cache.ts";
 import { apiPurgePaths, postPurgePaths, purgePaths } from "../src/lib/admin-purge.ts";
 
 const pub = "public, max-age=60, s-maxage=86400, stale-while-revalidate=86400";
@@ -37,6 +37,25 @@ test("withEdgeCache: 2 回目は render しない", async () => {
   const second = await withEdgeCache(get(), cache, (p) => pending.push(p), render);
   assert.equal(calls, 1);
   assert.equal(await second.text(), "ok");
+  assert.equal(second.headers.get("X-Edge-Cache"), "HIT");
+});
+
+test("edgeCacheKey: /og/ 配下はクエリ文字列を除き、通常ページはクエリを残す", () => {
+  assert.equal(edgeCacheKey(new URL("https://x.test/og/entry/a.png?x=1")), "https://x.test/og/entry/a.png");
+  assert.equal(edgeCacheKey(new URL("https://x.test/search?q=a")), "https://x.test/search?q=a");
+});
+
+test("withEdgeCache: /og/ はクエリが違っても同じキャッシュキーで HIT する", async () => {
+  const cache = memory();
+  const pending: Promise<unknown>[] = [];
+  let calls = 0;
+  const render = async () => (calls++, res(pub));
+  const u1 = new URL("https://x.test/og/entry/a.png?x=1");
+  const u2 = new URL("https://x.test/og/entry/a.png?x=2");
+  await withEdgeCache(get(u1.href), cache, (p) => pending.push(p), render, edgeCacheKey(u1));
+  await Promise.all(pending);
+  const second = await withEdgeCache(get(u2.href), cache, (p) => pending.push(p), render, edgeCacheKey(u2));
+  assert.equal(calls, 1);
   assert.equal(second.headers.get("X-Edge-Cache"), "HIT");
 });
 

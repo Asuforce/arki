@@ -214,6 +214,18 @@ export function needsJapaneseFont(text: string): boolean {
   return false;
 }
 
+/** Google Fonts サブセット取得に使う描画文字列（大文字化されるサイト名・カテゴリを含む）。 */
+export function buildOgSubsetSource(input: { lines: string[]; siteTitle: string; category?: string }): string {
+  const category = input.category?.trim();
+  return [
+    input.lines.join(""),
+    input.siteTitle,
+    input.siteTitle.toUpperCase(),
+    category ? category.toUpperCase() : "",
+    category ? "·" : "",
+  ].join("");
+}
+
 /** Google Fonts の `text=` に渡す重複除去済み文字列（絵文字・制御文字は除く）。 */
 export function buildSubsetText(text: string): string {
   const uniq = new Set<string>();

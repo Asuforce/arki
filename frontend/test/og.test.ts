@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildOgCard,
+  buildOgSubsetSource,
   buildSubsetText,
   emojiToCodepoints,
   fetchGoogleFontSubset,
@@ -55,6 +56,19 @@ test("wrapTitleLines: 行頭禁則とカタカナ語途中分割・英単語分�
   for (const line of punctLines) {
     assert.ok(!/^[、。ーっッ]/.test(line), `forbidden line head: ${line}`);
   }
+});
+
+test("buildOgSubsetSource: 大文字化されるサイト名・カテゴリの文字を含む", () => {
+  const source = buildOgSubsetSource({
+    lines: ["テスト"],
+    siteTitle: "café",
+    category: "αβ",
+  });
+  assert.ok(source.includes("テスト"));
+  assert.ok(source.includes("É"));
+  assert.ok(source.includes("Α"));
+  assert.ok(source.includes("Β"));
+  assert.ok(source.includes("·"));
 });
 
 test("needsJapaneseFont / buildSubsetText: ASCII と絵文字を適切に扱う", () => {
