@@ -214,6 +214,12 @@ export function needsJapaneseFont(text: string): boolean {
   return false;
 }
 
+/** `[...slug].png.ts` が渡す slug を検証する（末尾 `.png` の残留＝`.png.png` 等を弾く）。 */
+export function resolveOgSlug(raw: string | undefined): string | null {
+  if (!raw || raw.endsWith(".png")) return null;
+  return raw;
+}
+
 /** Google Fonts サブセット取得に使う描画文字列（大文字化されるサイト名・カテゴリを含む）。 */
 export function buildOgSubsetSource(input: { lines: string[]; siteTitle: string; category?: string }): string {
   const category = input.category?.trim();

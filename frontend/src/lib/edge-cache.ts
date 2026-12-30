@@ -31,12 +31,17 @@ export async function withEdgeCache(
   render: () => Promise<Response>,
   cacheKey: string = request.url,
 ): Promise<Response> {
-  if (!cache || !waitUntil || request.method !== "GET") return render();
+  if (!cache || !waitUntil || (request.method !== "GET" && request.method !== "HEAD")) return render();
   const hit = await cache.match(cacheKey);
   // キャッシュから返した応答のヘッダーは読み取り専用のことがあるので、作り直す。確認用に印を付ける
   if (hit) {
     const headers = new Headers(hit.headers);
     headers.set("X-Edge-Cache", "HIT");
+    if (request.method === "HEAD") {
+      // clone() 済み Response の cancel() を await すると Node(undici) で永久待機することがあるため待機しない
+      void hit.body?.cancel().catch(() => undefined);
+      return new Response(null, { status: hit.status, statusText: hit.statusText, headers });
+    }
     return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
   }
   const response = await render();

@@ -30,22 +30,33 @@ interface RuntimeAssets {
   jbmono: ArrayBuffer;
 }
 
-let initPromise: Promise<RuntimeAssets> | null = null;
+let satoriInitPromise: Promise<void> | null = null;
+let resvgInitPromise: Promise<void> | null = null;
+let cachedFonts: RuntimeAssets | null = null;
 
-function ensureInitialized(): Promise<RuntimeAssets> {
-  if (!initPromise) {
-    initPromise = (async () => {
-      await Promise.all([initSatori(layoutWasm), initWasm(resvgWasm)]);
-      return {
-        ddin: dataUrlToBuffer(ddinDataUrl),
-        jbmono: dataUrlToBuffer(jbMonoDataUrl),
-      };
-    })().catch((error) => {
-      initPromise = null;
+async function ensureInitialized(): Promise<RuntimeAssets> {
+  if (!satoriInitPromise) {
+    satoriInitPromise = initSatori(layoutWasm).catch((error) => {
+      satoriInitPromise = null;
       throw error;
     });
   }
-  return initPromise;
+  if (!resvgInitPromise) {
+    resvgInitPromise = initWasm(resvgWasm).catch((error) => {
+      // 初期化済みエラーの場合は成功扱いで保持し、再試行時の恒久失敗を防ぐ
+      if (error instanceof Error && /already initialized/i.test(error.message)) return;
+      resvgInitPromise = null;
+      throw error;
+    });
+  }
+  await Promise.all([satoriInitPromise, resvgInitPromise]);
+  if (!cachedFonts) {
+    cachedFonts = {
+      ddin: dataUrlToBuffer(ddinDataUrl),
+      jbmono: dataUrlToBuffer(jbMonoDataUrl),
+    };
+  }
+  return cachedFonts;
 }
 
 /** 記事 OGP カードを 1200×630 PNG バイト列として生成する。 */
@@ -80,7 +91,12 @@ export async function renderOgPng(input: OgCardInput): Promise<Uint8Array> {
 
   const resvg = new Resvg(svg, { fitTo: { mode: "width", value: OG_WIDTH } });
   try {
-    return resvg.render().asPng();
+    const image = resvg.render();
+    try {
+      return image.asPng();
+    } finally {
+      image.free();
+    }
   } finally {
     resvg.free();
   }

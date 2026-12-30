@@ -10,6 +10,7 @@ import {
   loadEmojiDataUri,
   needsJapaneseFont,
   parseGoogleFontUrl,
+  resolveOgSlug,
   validateFontBytes,
   wrapTitleLines,
 } from "../src/lib/og.ts";
@@ -56,6 +57,13 @@ test("wrapTitleLines: 行頭禁則とカタカナ語途中分割・英単語分�
   for (const line of punctLines) {
     assert.ok(!/^[、。ーっッ]/.test(line), `forbidden line head: ${line}`);
   }
+});
+
+test("resolveOgSlug: 通常の slug を通し、空や .png 残留（.png.png）を弾く", () => {
+  assert.equal(resolveOgSlug("2026/12/03/105110"), "2026/12/03/105110");
+  assert.equal(resolveOgSlug(undefined), null);
+  assert.equal(resolveOgSlug(""), null);
+  assert.equal(resolveOgSlug("2026/12/03/105110.png"), null);
 });
 
 test("buildOgSubsetSource: 大文字化されるサイト名・カテゴリの文字を含む", () => {

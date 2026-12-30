@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getPost } from "../../../lib/api";
 import { PUBLIC_CACHE_CONTROL } from "../../../lib/edge-cache";
-import { OG_FALLBACK_CACHE_CONTROL, OG_FALLBACK_PATH } from "../../../lib/og";
+import { OG_FALLBACK_CACHE_CONTROL, OG_FALLBACK_PATH, resolveOgSlug } from "../../../lib/og";
 import { renderOgPng } from "../../../lib/og-render";
 import { formatDate, siteTitle } from "../../../lib/site";
 
@@ -39,11 +39,29 @@ async function fallbackOg(origin: string): Promise<Response> {
   });
 }
 
-export const GET: APIRoute = async ({ params, url, locals }) => {
-  const rawSlug = params.slug?.replace(/\.png$/, "");
-  if (!rawSlug) return notFound();
+/** HEAD ミス時は高コストな画像生成を行わず、メタ情報だけ返す（HIT 時は middleware が返す）。 */
+export const HEAD: APIRoute = async ({ params, locals }) => {
+  const slug = resolveOgSlug(params.slug);
+  if (!slug) return notFound();
 
-  const post = await getPost(rawSlug);
+  const post = await getPost(slug);
+  if (!post) return notFound();
+
+  const isAdmin = Boolean(locals.isAdmin);
+  return new Response(null, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": isAdmin ? "private, no-store" : "no-store",
+    },
+  });
+};
+
+export const GET: APIRoute = async ({ params, url, locals }) => {
+  const slug = resolveOgSlug(params.slug);
+  if (!slug) return notFound();
+
+  const post = await getPost(slug);
   if (!post) return notFound();
 
   try {
@@ -63,7 +81,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       },
     });
   } catch (error) {
-    console.error(`OG image generation failed for ${rawSlug}:`, error);
+    console.error(`OG image generation failed for ${slug}:`, error);
     return fallbackOg(url.origin);
   }
 };

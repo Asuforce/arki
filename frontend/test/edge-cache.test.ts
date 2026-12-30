@@ -59,6 +59,26 @@ test("withEdgeCache: /og/ はクエリが違っても同じキャッシュキー
   assert.equal(second.headers.get("X-Edge-Cache"), "HIT");
 });
 
+test("withEdgeCache: HEAD はキャッシュ HIT でヘッダーのみ返し、MISS は保存しない", async () => {
+  const cache = memory();
+  const pending: Promise<unknown>[] = [];
+  let calls = 0;
+  const render = async () => (calls++, res(pub));
+  const u = new URL("https://x.test/og/entry/a.png");
+
+  const missHead = await withEdgeCache(get(u.href, { method: "HEAD" }), cache, (p) => pending.push(p), render, edgeCacheKey(u));
+  await Promise.all(pending);
+  assert.equal(missHead.headers.get("X-Edge-Cache"), null);
+  assert.equal(cache.store.size, 0);
+
+  await withEdgeCache(get(u.href), cache, (p) => pending.push(p), render, edgeCacheKey(u));
+  await Promise.all(pending);
+  const hitHead = await withEdgeCache(get(u.href, { method: "HEAD" }), cache, (p) => pending.push(p), render, edgeCacheKey(u));
+  assert.equal(calls, 2);
+  assert.equal(hitHead.headers.get("X-Edge-Cache"), "HIT");
+  assert.equal(await hitHead.text(), "");
+});
+
 test("withEdgeCache: クエリが違えば別のキー", async () => {
   const cache = memory();
   const pending: Promise<unknown>[] = [];
