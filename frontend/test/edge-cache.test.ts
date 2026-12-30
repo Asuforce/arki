@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isCacheable, withEdgeCache, type EdgeCache } from "../src/lib/edge-cache.ts";
+import { edgeCacheKey, isCacheable, withEdgeCache, type EdgeCache } from "../src/lib/edge-cache.ts";
 import { apiPurgePaths, postPurgePaths, purgePaths } from "../src/lib/admin-purge.ts";
 
 const pub = "public, max-age=60, s-maxage=86400, stale-while-revalidate=86400";
@@ -40,6 +40,45 @@ test("withEdgeCache: 2 回目は render しない", async () => {
   assert.equal(second.headers.get("X-Edge-Cache"), "HIT");
 });
 
+test("edgeCacheKey: /og/ 配下はクエリ文字列を除き、通常ページはクエリを残す", () => {
+  assert.equal(edgeCacheKey(new URL("https://x.test/og/entry/a.png?x=1")), "https://x.test/og/entry/a.png");
+  assert.equal(edgeCacheKey(new URL("https://x.test/search?q=a")), "https://x.test/search?q=a");
+});
+
+test("withEdgeCache: /og/ はクエリが違っても同じキャッシュキーで HIT する", async () => {
+  const cache = memory();
+  const pending: Promise<unknown>[] = [];
+  let calls = 0;
+  const render = async () => (calls++, res(pub));
+  const u1 = new URL("https://x.test/og/entry/a.png?x=1");
+  const u2 = new URL("https://x.test/og/entry/a.png?x=2");
+  await withEdgeCache(get(u1.href), cache, (p) => pending.push(p), render, edgeCacheKey(u1));
+  await Promise.all(pending);
+  const second = await withEdgeCache(get(u2.href), cache, (p) => pending.push(p), render, edgeCacheKey(u2));
+  assert.equal(calls, 1);
+  assert.equal(second.headers.get("X-Edge-Cache"), "HIT");
+});
+
+test("withEdgeCache: HEAD はキャッシュ HIT でヘッダーのみ返し、MISS は保存しない", async () => {
+  const cache = memory();
+  const pending: Promise<unknown>[] = [];
+  let calls = 0;
+  const render = async () => (calls++, res(pub));
+  const u = new URL("https://x.test/og/entry/a.png");
+
+  const missHead = await withEdgeCache(get(u.href, { method: "HEAD" }), cache, (p) => pending.push(p), render, edgeCacheKey(u));
+  await Promise.all(pending);
+  assert.equal(missHead.headers.get("X-Edge-Cache"), null);
+  assert.equal(cache.store.size, 0);
+
+  await withEdgeCache(get(u.href), cache, (p) => pending.push(p), render, edgeCacheKey(u));
+  await Promise.all(pending);
+  const hitHead = await withEdgeCache(get(u.href, { method: "HEAD" }), cache, (p) => pending.push(p), render, edgeCacheKey(u));
+  assert.equal(calls, 2);
+  assert.equal(hitHead.headers.get("X-Edge-Cache"), "HIT");
+  assert.equal(await hitHead.text(), "");
+});
+
 test("withEdgeCache: クエリが違えば別のキー", async () => {
   const cache = memory();
   const pending: Promise<unknown>[] = [];
@@ -57,7 +96,21 @@ test("withEdgeCache: キャッシュや waitUntil が無ければ render だけ"
   assert.equal(calls, 1);
 });
 
-test("postPurgePaths: 一覧・記事・カテゴリ・JST 月別パスを重複なく作り、カテゴリは trim する", () => {
+test("isCacheable: image/png の public + s-maxage は入り、フォールバックの no-store は入らない", () => {
+  const pngReq = get("https://x.test/og/entry/2026/01/01/010000.png");
+  const okRes = new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    status: 200,
+    headers: { "Content-Type": "image/png", "Cache-Control": pub },
+  });
+  const fallbackRes = new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    status: 200,
+    headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
+  });
+  assert.equal(isCacheable(pngReq, okRes), true);
+  assert.equal(isCacheable(pngReq, fallbackRes), false);
+});
+
+test("postPurgePaths: 一覧・記事・OGP・カテゴリ・JST 月別パスを重複なく作り、カテゴリは trim する", () => {
   const paths = postPurgePaths([
     {
       slug: "2026/01/01/010000",
@@ -77,6 +130,7 @@ test("postPurgePaths: 一覧・記事・カテゴリ・JST 月別パスを重複
     "/category/%E6%97%A5%E8%A8%98",
     "/category/tech",
     "/entry/2026/01/01/010000",
+    "/og/entry/2026/01/01/010000.png",
     "/rss.xml",
     "/sitemap.xml",
   ]);

@@ -18,22 +18,33 @@ export function isCacheable(request: Request, response: Response): boolean {
   return /(^|,)\s*public\b/i.test(control) && /\bs-maxage=\d+/i.test(control);
 }
 
+/** `/og/` 配下はクエリ文字列を無視して単一のキャッシュキーへ正規化し、クエリ差分での生成回避を防ぐ。 */
+export function edgeCacheKey(url: URL): string {
+  return url.pathname.startsWith("/og/") ? `${url.origin}${url.pathname}` : url.href;
+}
+
 /** 入っていればそれを返し、無ければ `render` の応答を（入れられるなら）入れて返す。 */
 export async function withEdgeCache(
   request: Request,
   cache: EdgeCache | undefined,
   waitUntil: ((promise: Promise<unknown>) => void) | undefined,
   render: () => Promise<Response>,
+  cacheKey: string = request.url,
 ): Promise<Response> {
-  if (!cache || !waitUntil || request.method !== "GET") return render();
-  const hit = await cache.match(request.url);
+  if (!cache || !waitUntil || (request.method !== "GET" && request.method !== "HEAD")) return render();
+  const hit = await cache.match(cacheKey);
   // キャッシュから返した応答のヘッダーは読み取り専用のことがあるので、作り直す。確認用に印を付ける
   if (hit) {
     const headers = new Headers(hit.headers);
     headers.set("X-Edge-Cache", "HIT");
+    if (request.method === "HEAD") {
+      // clone() 済み Response の cancel() を await すると Node(undici) で永久待機することがあるため待機しない
+      void hit.body?.cancel().catch(() => undefined);
+      return new Response(null, { status: hit.status, statusText: hit.statusText, headers });
+    }
     return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
   }
   const response = await render();
-  if (isCacheable(request, response)) waitUntil(cache.put(request.url, response.clone()));
+  if (isCacheable(request, response)) waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
