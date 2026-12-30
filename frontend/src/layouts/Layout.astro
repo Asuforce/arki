@@ -13,13 +13,28 @@ interface Props {
   title?: string;
   description?: string;
   type?: "website" | "article";
+  ogImage?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
+  ogImageAlt?: string;
+  twitterCard?: "summary" | "summary_large_image";
 }
-const { title, description, type = "website" } = Astro.props;
+const {
+  title,
+  description,
+  type = "website",
+  ogImage: ogImagePath = "/og.png",
+  ogImageWidth = 1200,
+  ogImageHeight = 1200,
+  ogImageAlt,
+  twitterCard = "summary",
+} = Astro.props;
 const isAdmin = Boolean(Astro.locals.isAdmin);
 const pageTitle = title ? `${title} | ${siteTitle}` : siteTitle;
 const ogDescription = description || "日常を忘れるな";
 const canonicalUrl = new URL(Astro.url.pathname, Astro.url.origin).href;
-const ogImage = new URL("/og.png", Astro.url.origin).href;
+const ogImage = new URL(ogImagePath, Astro.url.origin).href;
+const resolvedOgAlt = ogImageAlt ?? `${siteTitle} — ${ogDescription}`;
 ---
 
 <!doctype html>
@@ -39,16 +54,16 @@ const ogImage = new URL("/og.png", Astro.url.origin).href;
     <meta property="og:description" content={ogDescription} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="1200" />
-    <meta property="og:image:alt" content={`${siteTitle} — ${ogDescription}`} />
+    <meta property="og:image:width" content={String(ogImageWidth)} />
+    <meta property="og:image:height" content={String(ogImageHeight)} />
+    <meta property="og:image:alt" content={resolvedOgAlt} />
     <!-- Twitter -->
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content={twitterCard} />
     <meta name="twitter:url" content={canonicalUrl} />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={ogDescription} />
     <meta name="twitter:image" content={ogImage} />
-    <meta name="twitter:image:alt" content={`${siteTitle} — ${ogDescription}`} />
+    <meta name="twitter:image:alt" content={resolvedOgAlt} />
     <script is:inline>
       (function () {
         var theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";

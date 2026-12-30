@@ -18,7 +18,7 @@ function jstYearMonth(iso: string): { year: string; month: string } | null {
   return { year: jst.slice(0, 4), month: jst.slice(5, 7) };
 }
 
-function encodeSlug(slug: string): string {
+export function encodeSlug(slug: string): string {
   return slug
     .split("/")
     .map((seg) => encodeURIComponent(seg))
@@ -30,7 +30,9 @@ export function postPurgePaths(targets: PurgeTarget[]): string[] {
   const paths = new Set<string>(["/", "/category", "/archive", "/rss.xml", "/sitemap.xml"]);
   for (const t of targets) {
     if (t.slug) {
-      paths.add(`/entry/${encodeSlug(t.slug)}`);
+      const encoded = encodeSlug(t.slug);
+      paths.add(`/entry/${encoded}`);
+      paths.add(`/og/entry/${encoded}.png`);
     }
     for (const raw of t.categories ?? []) {
       const c = raw.trim();

@@ -57,7 +57,21 @@ test("withEdgeCache: キャッシュや waitUntil が無ければ render だけ"
   assert.equal(calls, 1);
 });
 
-test("postPurgePaths: 一覧・記事・カテゴリ・JST 月別パスを重複なく作り、カテゴリは trim する", () => {
+test("isCacheable: image/png の public + s-maxage は入り、フォールバックの no-store は入らない", () => {
+  const pngReq = get("https://x.test/og/entry/2026/01/01/010000.png");
+  const okRes = new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    status: 200,
+    headers: { "Content-Type": "image/png", "Cache-Control": pub },
+  });
+  const fallbackRes = new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    status: 200,
+    headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
+  });
+  assert.equal(isCacheable(pngReq, okRes), true);
+  assert.equal(isCacheable(pngReq, fallbackRes), false);
+});
+
+test("postPurgePaths: 一覧・記事・OGP・カテゴリ・JST 月別パスを重複なく作り、カテゴリは trim する", () => {
   const paths = postPurgePaths([
     {
       slug: "2026/01/01/010000",
@@ -77,6 +91,7 @@ test("postPurgePaths: 一覧・記事・カテゴリ・JST 月別パスを重複
     "/category/%E6%97%A5%E8%A8%98",
     "/category/tech",
     "/entry/2026/01/01/010000",
+    "/og/entry/2026/01/01/010000.png",
     "/rss.xml",
     "/sitemap.xml",
   ]);

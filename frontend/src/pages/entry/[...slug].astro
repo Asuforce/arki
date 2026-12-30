@@ -1,7 +1,9 @@
 ---
 import Layout from "../../layouts/Layout.astro";
+import { encodeSlug } from "../../lib/admin-purge";
 import { getPost } from "../../lib/api";
 import { expandLinkCards } from "../../lib/ogp";
+import { OG_HEIGHT, OG_WIDTH } from "../../lib/og";
 import { PUBLIC_CACHE_CONTROL } from "../../lib/edge-cache";
 import { renderPost } from "../../lib/render";
 import { formatDate } from "../../lib/site";
@@ -12,10 +14,20 @@ if (!post) return new Response("Not Found", { status: 404 });
 
 const isAdmin = Boolean(Astro.locals.isAdmin);
 const html = await expandLinkCards(renderPost(post.content));
+const ogImage = `/og/entry/${encodeSlug(post.slug)}.png`;
 Astro.response.headers.set("Cache-Control", isAdmin ? "private, no-store" : PUBLIC_CACHE_CONTROL);
 ---
 
-<Layout title={post.title} description={post.excerpt} type="article">
+<Layout
+  title={post.title}
+  description={post.excerpt}
+  type="article"
+  ogImage={ogImage}
+  ogImageWidth={OG_WIDTH}
+  ogImageHeight={OG_HEIGHT}
+  ogImageAlt={post.title}
+  twitterCard="summary_large_image"
+>
   <div class="read-progress" aria-hidden="true"></div>
   <article class="post">
     <header>
