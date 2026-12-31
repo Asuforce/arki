@@ -128,11 +128,14 @@ struct PostRow {
     tier: Option<i64>,
     tier_confidence: Option<f64>,
     tier_locked: i64,
+    categories_json: String,
 }
 
-impl From<PostRow> for Post {
-    fn from(row: PostRow) -> Self {
-        Post {
+impl TryFrom<PostRow> for Post {
+    type Error = serde_json::Error;
+
+    fn try_from(row: PostRow) -> std::result::Result<Self, Self::Error> {
+        Ok(Post {
             slug_fixed: row.slug_fixed != 0,
             date_unset: row.date_fixed == 0,
             id: row.id,
@@ -145,9 +148,9 @@ impl From<PostRow> for Post {
             created_at: row.created_at,
             updated_at: row.updated_at,
             legacy_url: row.legacy_url,
-            categories: Vec::new(),
+            categories: serde_json::from_str(&row.categories_json)?,
             tier_state: None,
-        }
+        })
     }
 }
 
@@ -158,14 +161,10 @@ impl Post {
     }
 }
 
-fn post_for(row: PostRow, admin: bool) -> Post {
+fn post_for(row: PostRow, admin: bool) -> Result<Post> {
     let state = TierState::from_columns(row.tier, row.tier_confidence, row.tier_locked);
-    let post = Post::from(row);
-    if admin {
-        post.with_tier(state)
-    } else {
-        post
-    }
+    let post = Post::try_from(row)?;
+    Ok(if admin { post.with_tier(state) } else { post })
 }
 
 fn post_json(post: &Post, admin: bool) -> Result<serde_json::Value> {
@@ -383,27 +382,44 @@ async fn list_posts(req: Request, ctx: RouteContext<()>) -> Result<Response> {
         like_pattern(&search_query)
     };
 
-    let filter = "(? = 1 OR p.status = 'published') AND (? = '' OR p.status = ?) \
+    let unfiltered_public = !include_drafts
+        && [status.as_str(), &search_pattern, &category, &month, tier]
+            .iter()
+            .all(|value| value.is_empty());
+    let (filter, filter_binds, order) = if unfiltered_public {
+        // status と published_at を既存インデックスで処理できる形にする。
+        (
+            "p.status = 'published'",
+            Vec::new(),
+            "p.published_at DESC, p.id DESC",
+        )
+    } else {
+        let filter = "(? = 1 OR p.status = 'published') AND (? = '' OR p.status = ?) \
                   AND (? = '' OR p.title LIKE ? ESCAPE '\\' OR p.content LIKE ? ESCAPE '\\') AND (? = '' OR p.id IN \
                   (SELECT pc.post_id FROM post_categories pc \
                    JOIN categories c ON c.id = pc.category_id WHERE c.name = ?)) \
                   AND (? = '' OR strftime('%Y-%m', p.published_at, '+9 hours') = ?) \
                   AND (? = '' OR (? = 'none' AND p.tier IS NULL) OR CAST(p.tier AS TEXT) = ?)";
-    let filter_binds = vec![
-        num(include_drafts as i64),
-        text(&status),
-        text(&status),
-        text(&search_pattern),
-        text(&search_pattern),
-        text(&search_pattern),
-        text(&category),
-        text(&category),
-        text(&month),
-        text(&month),
-        text(tier),
-        text(tier),
-        text(tier),
-    ];
+        let binds = vec![
+            num(include_drafts as i64),
+            text(&status),
+            text(&status),
+            text(&search_pattern),
+            text(&search_pattern),
+            text(&search_pattern),
+            text(&category),
+            text(&category),
+            text(&month),
+            text(&month),
+            text(tier),
+            text(tier),
+            text(tier),
+        ];
+        // 管理者には下書きを先頭に出す。
+        let order = "CASE WHEN ? = 1 AND p.status = 'draft' THEN 0 ELSE 1 END, \
+                     p.published_at DESC, p.id DESC";
+        (filter, binds, order)
+    };
     let d1 = ctx.env.d1("DB")?;
 
     let total: Option<Count> = d1
@@ -414,20 +430,18 @@ async fn list_posts(req: Request, ctx: RouteContext<()>) -> Result<Response> {
         .first(None)
         .await?;
 
-    // 管理者には下書きを先頭に出す。バインドの順番は SQL の `?` の順（絞り込み、並び順、ページ）
+    // バインドは SQL の `?` の順（絞り込み、並び順、ページ）。
     let mut binds = filter_binds;
-    binds.extend([
-        num(include_drafts as i64),
-        num(limit),
-        num((page - 1) * limit),
-    ]);
+    if !unfiltered_public {
+        binds.push(num(include_drafts as i64));
+    }
+    binds.extend([num(limit), num((page - 1) * limit)]);
     let rows: Vec<PostSummaryRow> = d1
         .prepare(format!(
             "SELECT p.id, p.slug, p.title, p.content, p.excerpt, p.status, p.published_at, \
              p.tier, p.tier_confidence, p.tier_locked \
              FROM posts p WHERE {filter} \
-             ORDER BY CASE WHEN ? = 1 AND p.status = 'draft' THEN 0 ELSE 1 END, \
-             p.published_at DESC, p.id DESC LIMIT ? OFFSET ?"
+             ORDER BY {order} LIMIT ? OFFSET ?"
         ))
         .bind(&binds)?
         .all()
@@ -456,27 +470,17 @@ pub(crate) async fn fetch_post(
     let row: Option<PostRow> = d1
         .prepare(format!(
             "SELECT id, slug, title, content, excerpt, status, published_at, created_at, \
-             updated_at, legacy_url, slug_fixed, date_fixed, tier, tier_confidence, tier_locked \
-             FROM posts WHERE {where_sql} AND (? = 1 OR status = 'published')"
+             updated_at, legacy_url, slug_fixed, date_fixed, tier, tier_confidence, tier_locked, \
+             (SELECT json_group_array(name) FROM ( \
+                 SELECT c.name FROM post_categories pc JOIN categories c ON c.id = pc.category_id \
+                 WHERE pc.post_id = p.id ORDER BY c.name \
+             )) AS categories_json \
+             FROM posts p WHERE {where_sql} AND (? = 1 OR status = 'published')"
         ))
         .bind(&[key, num(admin as i64)])?
         .first(None)
         .await?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let mut post = post_for(row, admin);
-    let rows: Vec<CategoryRow> = d1
-        .prepare(
-            "SELECT pc.post_id AS post_id, c.name AS name FROM post_categories pc \
-             JOIN categories c ON c.id = pc.category_id WHERE pc.post_id = ? ORDER BY c.name",
-        )
-        .bind(&[num(post.id)])?
-        .all()
-        .await?
-        .results()?;
-    post.categories = rows.into_iter().map(|r| r.name).collect();
-    Ok(Some(post))
+    row.map(|row| post_for(row, admin)).transpose()
 }
 
 async fn get_post_by_slug(req: Request, ctx: RouteContext<()>) -> Result<Response> {
@@ -990,6 +994,7 @@ mod tests {
             tier: Some(2),
             tier_confidence: Some(0.7),
             tier_locked: 1,
+            categories_json: "[]".into(),
         }
     }
 
@@ -1014,18 +1019,31 @@ mod tests {
 
     #[test]
     fn post_shows_tier_and_editing_fields_only_for_admins() {
-        let admin = post_json(&post_for(post_row(), true), true).unwrap();
+        let admin = post_json(&post_for(post_row(), true).unwrap(), true).unwrap();
         assert_eq!(admin["tier"], 2);
         assert_eq!(admin["tier_locked"], true);
         for key in ADMIN_ONLY_FIELDS {
             assert!(admin.get(*key).is_some(), "{key}");
         }
-        let public = post_json(&post_for(post_row(), false), false).unwrap();
+        let public = post_json(&post_for(post_row(), false).unwrap(), false).unwrap();
         assert!(tier_keys(&public).is_empty());
         for key in ADMIN_ONLY_FIELDS {
             assert!(public.get(*key).is_none(), "{key}");
         }
         assert_eq!(public["content"], "本文");
+    }
+
+    #[test]
+    fn post_decodes_category_names_in_query_order() {
+        for admin in [false, true] {
+            let empty = post_for(post_row(), admin).unwrap();
+            assert!(empty.categories.is_empty());
+
+            let mut row = post_row();
+            row.categories_json = r#"["a, b","a\"b","日本語"]"#.into();
+            let post = post_for(row, admin).unwrap();
+            assert_eq!(post.categories, ["a, b", "a\"b", "日本語"]);
+        }
     }
 
     #[test]
