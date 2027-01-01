@@ -53,13 +53,23 @@ pub fn iso_to_epoch(s: &str) -> Option<i64> {
     {
         return None;
     }
-    let num = |a: usize, z: usize| s.get(a..z)?.parse::<i64>().ok();
+    let num = |a: usize, z: usize| {
+        let part = b.get(a..z)?;
+        if !part.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        s.get(a..z)?.parse::<i64>().ok()
+    };
     let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
     let (h, mi, se) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
     if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || se > 59 {
         return None;
     }
-    Some(days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + se)
+    let days = days_from_civil(y, mo, d);
+    if civil_from_days(days) != (y, mo, d) {
+        return None;
+    }
+    Some(days * 86_400 + h * 3600 + mi * 60 + se)
 }
 
 /// 公開日時（UTC）から、はてなと同じ JST の `YYYY/MM/DD/HHMMSS` を作る。
@@ -415,6 +425,27 @@ pub(crate) fn is_valid_month(s: &str) -> bool {
         )
 }
 
+/// JST の月 `YYYY-MM`（0001-01〜9999-12）を UTC ISO 範囲 `[start, end)` に変換する。
+/// `published_at` が `YYYY-MM-DDTHH:MM:SSZ` 形式なら、文字列比較と既存索引で月境界を一致させられる。
+pub(crate) fn jst_month_range_utc(month: &str) -> Option<(String, String)> {
+    if !is_valid_month(month) {
+        return None;
+    }
+    let year: i64 = month[0..4].parse().ok()?;
+    let mo: i64 = month[5..7].parse().ok()?;
+    if !(1..=9999).contains(&year) {
+        return None;
+    }
+    let start_epoch = days_from_civil(year, mo, 1) * 86_400 - 9 * 3600;
+    let (next_year, next_mo) = if mo == 12 {
+        (year + 1, 1)
+    } else {
+        (year, mo + 1)
+    };
+    let end_epoch = days_from_civil(next_year, next_mo, 1) * 86_400 - 9 * 3600;
+    Some((epoch_to_iso(start_epoch), epoch_to_iso(end_epoch)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,6 +468,12 @@ mod tests {
         assert_eq!(iso_to_epoch("2019-11-22 18:13:44"), None);
         assert_eq!(iso_to_epoch("2019-13-22T18:13:44Z"), None);
         assert_eq!(iso_to_epoch("2019-11-22T25:13:44Z"), None);
+        assert_eq!(iso_to_epoch("2023-02-29T00:00:00Z"), None);
+        assert_eq!(iso_to_epoch("2026-02-30T00:00:00Z"), None);
+        assert_eq!(iso_to_epoch("2026-04-31T00:00:00Z"), None);
+        assert_eq!(iso_to_epoch("+019-11-22T18:13:44Z"), None);
+        assert_eq!(iso_to_epoch("-019-11-22T18:13:44Z"), None);
+        assert_eq!(iso_to_epoch("2019-11-+2T18:13:44Z"), None);
         assert_eq!(iso_to_epoch(""), None);
     }
 
@@ -808,5 +845,58 @@ mod tests {
         assert!(!is_valid_month("2019-11-01"));
         assert!(!is_valid_month("２０１９-１１"));
         assert!(!is_valid_month(""));
+    }
+
+    #[test]
+    fn jst_month_range_matches_utc_boundaries() {
+        // 年またぎ（2026-12 と 2027-01）
+        assert_eq!(
+            jst_month_range_utc("2026-12"),
+            Some(("2026-11-30T15:00:00Z".into(), "2026-12-31T15:00:00Z".into()))
+        );
+        assert_eq!(
+            jst_month_range_utc("2027-01"),
+            Some(("2026-12-31T15:00:00Z".into(), "2027-01-31T15:00:00Z".into()))
+        );
+        // うるう年・平年・世紀年
+        assert_eq!(
+            jst_month_range_utc("2024-02"),
+            Some(("2024-01-31T15:00:00Z".into(), "2024-02-29T15:00:00Z".into()))
+        );
+        assert_eq!(
+            jst_month_range_utc("2023-02"),
+            Some(("2023-01-31T15:00:00Z".into(), "2023-02-28T15:00:00Z".into()))
+        );
+        assert_eq!(
+            jst_month_range_utc("2000-02"),
+            Some(("2000-01-31T15:00:00Z".into(), "2000-02-29T15:00:00Z".into()))
+        );
+        assert_eq!(
+            jst_month_range_utc("1900-02"),
+            Some(("1900-01-31T15:00:00Z".into(), "1900-02-28T15:00:00Z".into()))
+        );
+        // 範囲端
+        assert_eq!(
+            jst_month_range_utc("0001-01"),
+            Some(("0000-12-31T15:00:00Z".into(), "0001-01-31T15:00:00Z".into()))
+        );
+        assert_eq!(
+            jst_month_range_utc("9999-12"),
+            Some(("9999-11-30T15:00:00Z".into(), "9999-12-31T15:00:00Z".into()))
+        );
+        assert_eq!(jst_month_range_utc("0000-01"), None);
+        assert_eq!(jst_month_range_utc("2026-13"), None);
+
+        // 境界の前後1秒が半開区間 [start, end) で JST 年月と一致する
+        for month in ["2024-02", "2023-02", "2026-12", "2027-01"] {
+            let (start, end) = jst_month_range_utc(month).unwrap();
+            let start_epoch = iso_to_epoch(&start).unwrap();
+            let end_epoch = iso_to_epoch(&end).unwrap();
+            let jst_month_of = |epoch: i64| epoch_to_iso(epoch + 9 * 3600)[0..7].to_string();
+            assert_ne!(jst_month_of(start_epoch - 1), month);
+            assert_eq!(jst_month_of(start_epoch), month);
+            assert_eq!(jst_month_of(end_epoch - 1), month);
+            assert_ne!(jst_month_of(end_epoch), month);
+        }
     }
 }
