@@ -10,7 +10,7 @@ use serde_json::json;
 use tier::TierState;
 use util::{
     constant_time_eq, epoch_to_iso, first_image_url, is_valid_month, is_valid_slug, iso_to_epoch,
-    like_pattern, make_excerpt, slug_from_published_at,
+    jst_month_range_utc, like_pattern, make_excerpt, slug_from_published_at,
 };
 use worker::wasm_bindgen::JsValue;
 use worker::*;
@@ -353,6 +353,34 @@ fn month_filter(req: &Request) -> Result<String> {
     Ok(if valid { month } else { String::new() })
 }
 
+/// 公開一覧（全件または月別）で既存インデックスを使える WHERE / バインド / ORDER BY を返す。
+fn public_list_fast_query(
+    include_drafts: bool,
+    status: &str,
+    search_pattern: &str,
+    category: &str,
+    month: &str,
+    tier: &str,
+) -> Option<(&'static str, Vec<String>, &'static str)> {
+    if include_drafts
+        || ![status, search_pattern, category, tier]
+            .iter()
+            .all(|value| value.is_empty())
+    {
+        return None;
+    }
+    const ORDER: &str = "p.published_at DESC, p.id DESC";
+    if month.is_empty() {
+        return Some(("p.status = 'published'", Vec::new(), ORDER));
+    }
+    let (start, end) = jst_month_range_utc(month)?;
+    Some((
+        "p.status = 'published' AND p.published_at >= ? AND p.published_at < ?",
+        vec![start, end],
+        ORDER,
+    ))
+}
+
 async fn list_posts(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     let include_drafts = is_admin(&req, &ctx.env);
     let page = query_param(&req, "page")?
@@ -382,16 +410,21 @@ async fn list_posts(req: Request, ctx: RouteContext<()>) -> Result<Response> {
         like_pattern(&search_query)
     };
 
-    let unfiltered_public = !include_drafts
-        && [status.as_str(), &search_pattern, &category, &month, tier]
-            .iter()
-            .all(|value| value.is_empty());
-    let (filter, filter_binds, order) = if unfiltered_public {
+    let fast_query = public_list_fast_query(
+        include_drafts,
+        &status,
+        &search_pattern,
+        &category,
+        &month,
+        tier,
+    );
+    let fast_public = fast_query.is_some();
+    let (filter, filter_binds, order) = if let Some((filter, range_binds, order)) = fast_query {
         // status と published_at を既存インデックスで処理できる形にする。
         (
-            "p.status = 'published'",
-            Vec::new(),
-            "p.published_at DESC, p.id DESC",
+            filter,
+            range_binds.into_iter().map(|s| text(&s)).collect(),
+            order,
         )
     } else {
         let filter = "(? = 1 OR p.status = 'published') AND (? = '' OR p.status = ?) \
@@ -432,7 +465,7 @@ async fn list_posts(req: Request, ctx: RouteContext<()>) -> Result<Response> {
 
     // バインドは SQL の `?` の順（絞り込み、並び順、ページ）。
     let mut binds = filter_binds;
-    if !unfiltered_public {
+    if !fast_public {
         binds.push(num(include_drafts as i64));
     }
     binds.extend([num(limit), num((page - 1) * limit)]);
@@ -1050,5 +1083,50 @@ mod tests {
     fn summary_thumbnail_is_null_without_image() {
         let value = serde_json::to_value(PostSummary::from(row("画像なし"))).unwrap();
         assert!(value.as_object().unwrap()["thumbnail"].is_null());
+    }
+
+    #[test]
+    fn public_list_fast_query_handles_unfiltered_and_month_range() {
+        assert_eq!(
+            public_list_fast_query(false, "", "", "", "", ""),
+            Some((
+                "p.status = 'published'",
+                vec![],
+                "p.published_at DESC, p.id DESC"
+            ))
+        );
+        assert_eq!(
+            public_list_fast_query(false, "", "", "", "2026-12", ""),
+            Some((
+                "p.status = 'published' AND p.published_at >= ? AND p.published_at < ?",
+                vec!["2026-11-30T15:00:00Z".into(), "2026-12-31T15:00:00Z".into()],
+                "p.published_at DESC, p.id DESC"
+            ))
+        );
+        // 管理者・他条件併用・0000-01 は従来経路へ戻す
+        assert_eq!(
+            public_list_fast_query(true, "", "", "", "2026-12", ""),
+            None
+        );
+        assert_eq!(
+            public_list_fast_query(false, "published", "", "", "2026-12", ""),
+            None
+        );
+        assert_eq!(
+            public_list_fast_query(false, "", "%x%", "", "2026-12", ""),
+            None
+        );
+        assert_eq!(
+            public_list_fast_query(false, "", "", "game", "2026-12", ""),
+            None
+        );
+        assert_eq!(
+            public_list_fast_query(false, "", "", "", "2026-12", "1"),
+            None
+        );
+        assert_eq!(
+            public_list_fast_query(false, "", "", "", "0000-01", ""),
+            None
+        );
     }
 }
