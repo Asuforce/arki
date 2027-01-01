@@ -13,55 +13,89 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  docs_gate:
+    uses: ./.github/workflows/docs-gate.yml
   backend:
+    needs: docs_gate
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        if: needs.docs_gate.outputs.docs_only != 'true'
         with:
           targets: wasm32-unknown-unknown
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: needs.docs_gate.outputs.docs_only != 'true'
         with:
           workspaces: backend
       - run: cargo fmt --check
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: cargo test --lib
+        if: needs.docs_gate.outputs.docs_only != 'true'
+      - name: Skip checks for documentation changes
+        if: needs.docs_gate.outputs.docs_only == 'true'
+        run: echo "Only allowlisted documentation changed."
 
   tools:
+    needs: docs_gate
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: tools
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: tools/package-lock.json
       - run: npm ci
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: npm run typecheck
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: npm test
+        if: needs.docs_gate.outputs.docs_only != 'true'
+      - name: Skip checks for documentation changes
+        if: needs.docs_gate.outputs.docs_only == 'true'
+        run: echo "Only allowlisted documentation changed."
 
   frontend:
+    needs: docs_gate
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: needs.docs_gate.outputs.docs_only != 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: npm run check
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: npm test
+        if: needs.docs_gate.outputs.docs_only != 'true'
       - run: npm run build
+        if: needs.docs_gate.outputs.docs_only != 'true'
         env:
           PUBLIC_API_URL: http://localhost:8787
+      - name: Skip checks for documentation changes
+        if: needs.docs_gate.outputs.docs_only == 'true'
+        run: echo "Only allowlisted documentation changed."

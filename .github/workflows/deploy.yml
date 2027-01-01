@@ -14,6 +14,8 @@ permissions:
 
 concurrency:
   group: deploy
+  # Keep pending deployments when a docs-only run enters the queue.
+  queue: max
   cancel-in-progress: false
 
 env:
@@ -21,8 +23,28 @@ env:
   CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:
+  docs_gate:
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/docs-gate.yml
   backend:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: docs_gate
+    if: >-
+      ${{ !cancelled()
+        && (github.event_name == 'workflow_dispatch'
+          || (github.event_name == 'workflow_run'
+            && github.event.workflow_run.event == 'push'
+            && github.event.workflow_run.head_repository.full_name == github.repository
+            && github.event.workflow_run.head_branch == 'main'
+            && github.event.workflow_run.conclusion == 'success'))
+        && needs.docs_gate.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
