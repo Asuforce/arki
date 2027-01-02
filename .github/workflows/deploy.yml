@@ -85,6 +85,14 @@ jobs:
         run: cargo install --locked --force worker-build@^0.10
       # migrations の前に確認する（無いまま migrations だけ進むのを防ぐ）
       - run: worker-build --version
+      - name: Build backend
+        env:
+          ARKI_D1_DATABASE_ID: ${{ vars.ARKI_D1_DATABASE_ID }}
+          ARKI_BLOG_ORIGIN: ${{ vars.ARKI_BLOG_ORIGIN }}
+          ARKI_IMAGE_BASE_URL: ${{ vars.ARKI_IMAGE_BASE_URL }}
+        run: |
+          test -n "$ARKI_D1_DATABASE_ID" && test -n "$ARKI_BLOG_ORIGIN" && test -n "$ARKI_IMAGE_BASE_URL"
+          npx cf build
       - name: Apply D1 migrations
         env:
           ARKI_D1_DATABASE_ID: ${{ vars.ARKI_D1_DATABASE_ID }}
@@ -100,7 +108,6 @@ jobs:
           ARKI_IMAGE_BASE_URL: ${{ vars.ARKI_IMAGE_BASE_URL }}
         run: |
           test -n "$ARKI_D1_DATABASE_ID" && test -n "$ARKI_BLOG_ORIGIN" && test -n "$ARKI_IMAGE_BASE_URL"
-          npx cf build
           npx cf deploy --prebuilt
 
   frontend:

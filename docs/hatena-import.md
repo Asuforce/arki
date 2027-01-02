@@ -86,12 +86,12 @@ npx tsx migrate-images.ts <backup-dir>/<your>.hatenablog.com \
   --base-url https://<R2 の公開 URL> --bucket <bucket 名> --upload
 ```
 
-- 画像を `tools/out/images/` に取得し、`--upload` を付けると `wrangler r2 object put` で R2 の `legacy/fotolife/...` に置きます。付けなければ取得だけです。
+- 画像を `tools/out/images/` に取得し、`--upload` を付けると `cf r2 objects put` で R2 の `legacy/fotolife/...` に置きます。付けなければ取得だけです。
 - 実行すると `tools/image-map.json`（はてなの URL → 新しい URL）ができます。
 - `import-hatena.ts` を `--image-map ./image-map.json` 付きでもう一度流すと、本文の画像 URL が置き換わります。
 - はてなへの負荷を抑えるため、取得は 0.5 秒おきです。取得済みの画像は飛ばすので、途中で止まっても同じコマンドで続きから進みます。
 - `--base-url` は、バケットに割り当てたカスタムドメインです。`r2.dev` の公開 URL は無効のままで構いません。`--upload` なしで流すと `image-map.json` に仮の URL を入れられますが、本番の URL が決まったら `--upload` 付きで流し直してください。
-- `--upload` は画像 1 枚ごとに `wrangler` を起動するので、938 枚で数十分かかります。
+- `--upload` は画像 1 枚ごとに `cf` を起動するので、938 枚で数十分かかります。
 
 ### 費用
 

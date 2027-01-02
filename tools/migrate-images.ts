@@ -72,7 +72,7 @@ async function main(): Promise<void> {
         const ext = key.split(".").pop() ?? "";
         execFileSync(
           "npx",
-          ["wrangler", "r2", "object", "put", `${bucket}/${key}`, "--file", dest, "--content-type", CONTENT_TYPES[ext] ?? "application/octet-stream", "--remote"],
+          ["cf", "r2", "objects", "put", key, "--bucket-name", bucket, "--file", dest, "--content-type", CONTENT_TYPES[ext] ?? "application/octet-stream"],
           { stdio: "ignore" },
         );
       }
