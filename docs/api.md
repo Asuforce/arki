@@ -118,7 +118,7 @@ Workers の API です。応答は JSON で、エラーは `{"error": "メッセ
 select で区分を選ぶと `{ "tier": n }` が送られ、人が決めたことになります（ロック）。ロックされていない行の「確定」は現在の区分を `{ "tier": n }` で送り（ロック）、ロック済みの行の「ロックを外す」は `{ "tier_locked": false }` を送り、区分は残したままロックだけを外します。
 管理画面は `source: "auto"` の書き方を送りません。バッチ専用です。
 
-設定は `wrangler.toml` の `[vars]` にあります。
+設定は `backend/cloudflare.config.ts` の `worker.env` にあります。
 
 | 名前 | 既定値 | 内容 |
 |---|---|---|

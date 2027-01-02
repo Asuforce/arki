@@ -5,14 +5,14 @@ Cloudflare のリソース（D1、R2、独自ドメイン）は、このリポ�
 ## デプロイ
 
 ```bash
-cd backend  && npx wrangler deploy
-cd frontend && npm run build && npx wrangler deploy --config dist/server/wrangler.json
+cd backend  && npx cf build && npx cf deploy --prebuilt
+cd frontend && npx cf build && npx cf deploy --prebuilt
 ```
 
 - フロントは Pages ではなく、静的ファイル付きの Worker です（`@astrojs/cloudflare` の出力）。フロントでは KV と Images のバインディングは使いません（Images は API の Worker が使います）。
 - フロントは API を `fetch()` で呼びます。同じゾーンの Worker 同士は、相手が Workers の **独自ドメイン** に載っていれば公開 URL で呼べます（ルートや workers.dev では失敗します）。API にも独自ドメインを付けてください。
 - 独自ドメインの設定には Worker が先に存在している必要があります。先に両方を一度デプロイしてから、ドメインを割り当てます。
-- 本番の `ADMIN_TOKEN` は `npx wrangler secret put ADMIN_TOKEN` で設定します。
+- 本番の `ADMIN_TOKEN` は `npx cf workers secrets update ADMIN_TOKEN --worker arki-api` で設定します。
 
 ## GitHub Actions で自動デプロイ
 
@@ -30,7 +30,7 @@ cd frontend && npm run build && npx wrangler deploy --config dist/server/wrangle
 
 API の Worker は R2 のバケット `arki-images`（バインディング `IMAGES_BUCKET`）と Images（バインディング `IMAGES`）を使います。デプロイ用のトークンには、これらを持つ Worker をデプロイできる権限が要ります。Images は、アップロードのたびに一意の変換として数えられ、月 5,000 件まで無料です。アカウントが旧 Image Resizing の課金のままだと、バインディングを使えません（エラー 9432）。ダッシュボードで Images のプランに切り替えてください。
 
-`ADMIN_TOKEN` は一度だけ手元で `npx wrangler secret put ADMIN_TOKEN` を実行して設定します（Worker に保存され、デプロイでは消えません）。
+`ADMIN_TOKEN` は一度だけ手元で `npx cf workers secrets update ADMIN_TOKEN --worker arki-api` を実行して設定します（Worker に保存され、デプロイでは消えません）。
 
 ## 管理画面の設定
 
@@ -47,10 +47,10 @@ API の Worker は R2 のバケット `arki-images`（バインディング `IMA
 
 ```bash
 cd frontend
-npx wrangler secret put ADMIN_TOKEN --config dist/server/wrangler.json
-npx wrangler secret put ACCESS_AUD --config dist/server/wrangler.json
-npx wrangler secret put ACCESS_TEAM_DOMAIN --config dist/server/wrangler.json
-npx wrangler secret put ADMIN_EMAIL --config dist/server/wrangler.json
+npx cf workers secrets update ADMIN_TOKEN --worker arki-frontend
+npx cf workers secrets update ACCESS_AUD --worker arki-frontend
+npx cf workers secrets update ACCESS_TEAM_DOMAIN --worker arki-frontend
+npx cf workers secrets update ADMIN_EMAIL --worker arki-frontend
 ```
 
 どれかが無いと `/admin` は 503 を返して閉じたままです。JWT が無い、または合わないときは 401 です。Access の署名鍵を取れないときも 503 です（新しい鍵が出たときは、未知の `kid` で 1 分に 1 回まで取り直します）。`ADMIN_TOKEN` はブラウザには渡りません。

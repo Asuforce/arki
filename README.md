@@ -13,14 +13,13 @@ Cloudflare 上で動くブログエンジンです。はてなブログのバッ
 ## はじめる
 
 ```bash
-cp backend/wrangler.toml.example backend/wrangler.toml
 cp backend/.dev.vars.example backend/.dev.vars
 cp frontend/.env.example frontend/.env
-cd backend  && npx wrangler d1 migrations apply arki-db --local && npx wrangler dev
+cd backend  && npm install && npx cf d1 migrations apply <D1_DATABASE_ID> --local && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
-`wrangler.toml` の `database_id` などを自分の値にしてから動かします。詳しくは [docs/setup.md](docs/setup.md)。
+`backend/cloudflare.config.ts` は `ARKI_D1_DATABASE_ID`・`ARKI_BLOG_ORIGIN`・`ARKI_IMAGE_BASE_URL` の環境変数を読みます。詳しくは [docs/setup.md](docs/setup.md)。
 
 ## ドキュメント
 
