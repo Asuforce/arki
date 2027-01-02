@@ -1,8 +1,16 @@
 import { bindings, defineConfig } from "cf/config";
 
-const d1DatabaseId = process.env.ARKI_D1_DATABASE_ID;
-const corsAllowOrigin = process.env.ARKI_BLOG_ORIGIN ?? "";
-const imageBaseUrl = process.env.ARKI_IMAGE_BASE_URL ?? "";
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+const d1DatabaseId = requireEnv("ARKI_D1_DATABASE_ID");
+const corsAllowOrigin = requireEnv("ARKI_BLOG_ORIGIN");
+const imageBaseUrl = requireEnv("ARKI_IMAGE_BASE_URL");
 
 export default defineConfig({
   worker: {
@@ -12,7 +20,7 @@ export default defineConfig({
     env: {
       DB: bindings.d1({
         name: "arki-db",
-        ...(d1DatabaseId ? { id: d1DatabaseId } : {}),
+        id: d1DatabaseId,
       }),
       IMAGES_BUCKET: bindings.r2({
         name: "arki-images",

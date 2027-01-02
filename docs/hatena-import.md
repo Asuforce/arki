@@ -25,19 +25,19 @@ cd tools && npm install
 npx tsx import-hatena.ts <backup-dir>/<your>.hatenablog.com \
   --old-host <your>.hatenablog.com --out ./import.sql
 cd ../backend
-npx wrangler d1 migrations apply arki-db --local                      # 初回だけ。テーブルを作る
-npx wrangler d1 execute arki-db --local  --file=../tools/import.sql   # まず手元で確認
-npx wrangler d1 execute arki-db --remote --file=../tools/import.sql
+npx cf d1 migrations apply <D1_DATABASE_ID> --local                              # 初回だけ。テーブルを作る
+npx cf d1 raw <D1_DATABASE_ID> --local --sql "$(cat ../tools/import.sql)"       # まず手元で確認
+npx cf d1 raw <D1_DATABASE_ID> --sql "$(cat ../tools/import.sql)"               # 本番（cf は既定でリモート）
 ```
 
-本番にもテーブルが要ります。まだなら `migrations apply arki-db --remote` を先に実行してください（[setup.md](setup.md)）。
+本番にもテーブルが要ります。まだなら `npx cf d1 migrations apply <D1_DATABASE_ID>` を先に実行してください（[setup.md](setup.md)）。`cf` のローカル状態は `.cloudflare/state/` に置かれ、`cf dev` と共有されます。
 
 `import.sql` は記事を含むので `.gitignore` 済みです。コミットしないでください。何度流しても、取り込んだ記事（`legacy_url` が入っているもの）だけが入れ替わり、管理画面で書いた記事には触りません。
 
-流したあとは件数を確かめます。`--local` でも `--remote` でも同じ SQL です。
+流したあとは件数を確かめます。`--local` でもリモートでも同じ SQL です。
 
 ```bash
-npx wrangler d1 execute arki-db --remote --command \
+npx cf d1 raw <D1_DATABASE_ID> --sql \
   "SELECT status, count(*) FROM posts GROUP BY status"
 ```
 
@@ -102,6 +102,6 @@ R2 は、保管が月 10GB、書き込みが月 100 万回、読み取りが月 
 アップロード後、`image-map.json` の URL を何枚か `curl` で開き、200 が返ってサイズが手元の `tools/out/images/` と同じことを確かめてから、`--image-map` 付きで取り込み直します。本番の D1 は取り込みのたびに記事が入れ替わるので、先に `--local` で、はてなの画像 URL が残っていないかを見ます。
 
 ```bash
-npx wrangler d1 execute arki-db --local --command \
+npx cf d1 raw <D1_DATABASE_ID> --local --sql \
   "SELECT count(*) FROM posts WHERE content LIKE '%cdn-ak.f.st-hatena.com%'"   # 0 になる
 ```

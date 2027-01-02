@@ -88,8 +88,10 @@ jobs:
       - name: Apply D1 migrations
         env:
           ARKI_D1_DATABASE_ID: ${{ vars.ARKI_D1_DATABASE_ID }}
+          ARKI_BLOG_ORIGIN: ${{ vars.ARKI_BLOG_ORIGIN }}
+          ARKI_IMAGE_BASE_URL: ${{ vars.ARKI_IMAGE_BASE_URL }}
         run: |
-          test -n "$ARKI_D1_DATABASE_ID"
+          test -n "$ARKI_D1_DATABASE_ID" && test -n "$ARKI_BLOG_ORIGIN" && test -n "$ARKI_IMAGE_BASE_URL"
           npx cf d1 migrations apply "$ARKI_D1_DATABASE_ID"
       - name: Deploy backend
         env:

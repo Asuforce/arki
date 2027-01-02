@@ -5,9 +5,16 @@ Cloudflare のリソース（D1、R2、独自ドメイン）は、このリポ�
 ## デプロイ
 
 ```bash
-cd backend  && npx cf build && npx cf deploy --prebuilt
-cd frontend && npx cf build && npx cf deploy --prebuilt
+cd backend
+export ARKI_D1_DATABASE_ID="<D1_DATABASE_ID>"
+export ARKI_BLOG_ORIGIN="https://<your-blog-domain>"
+export ARKI_IMAGE_BASE_URL="https://<your-image-domain>"
+npx cf build && npx cf deploy --prebuilt
+
+cd ../frontend && npx cf build && npx cf deploy --prebuilt
 ```
+
+`backend/cloudflare.config.ts` は `ARKI_D1_DATABASE_ID`・`ARKI_BLOG_ORIGIN`・`ARKI_IMAGE_BASE_URL` のいずれかが未設定または空文字だと例外を投げます。
 
 - フロントは Pages ではなく、静的ファイル付きの Worker です（`@astrojs/cloudflare` の出力）。フロントでは KV と Images のバインディングは使いません（Images は API の Worker が使います）。
 - フロントは API を `fetch()` で呼びます。同じゾーンの Worker 同士は、相手が Workers の **独自ドメイン** に載っていれば公開 URL で呼べます（ルートや workers.dev では失敗します）。API にも独自ドメインを付けてください。
