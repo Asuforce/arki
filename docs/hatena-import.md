@@ -25,9 +25,12 @@ cd tools && npm install
 npx tsx import-hatena.ts <backup-dir>/<your>.hatenablog.com \
   --old-host <your>.hatenablog.com --out ./import.sql
 cd ../backend
-npx cf d1 migrations apply <D1_DATABASE_ID> --local                              # 初回だけ。テーブルを作る
-npx cf d1 raw <D1_DATABASE_ID> --local --sql "$(cat ../tools/import.sql)"       # まず手元で確認
-npx cf d1 raw <D1_DATABASE_ID> --sql "$(cat ../tools/import.sql)"               # 本番（cf は既定でリモート）
+export ARKI_D1_DATABASE_ID="<D1_DATABASE_ID>"
+export ARKI_BLOG_ORIGIN="http://localhost:4321"
+export ARKI_IMAGE_BASE_URL="http://localhost:8787"
+npx cf d1 migrations apply "$ARKI_D1_DATABASE_ID" --local                              # 初回だけ。テーブルを作る
+npx cf d1 raw "$ARKI_D1_DATABASE_ID" --local --sql "$(cat ../tools/import.sql)"       # まず手元で確認
+npx cf d1 raw "$ARKI_D1_DATABASE_ID" --sql "$(cat ../tools/import.sql)"               # 本番（cf は既定でリモート）
 ```
 
 本番にもテーブルが要ります。まだなら `npx cf d1 migrations apply <D1_DATABASE_ID>` を先に実行してください（[setup.md](setup.md)）。`cf` のローカル状態は `.cloudflare/state/` に置かれ、`cf dev` と共有されます。
