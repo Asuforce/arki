@@ -16,6 +16,8 @@ jobs:
   docs_gate:
     uses: ./.github/workflows/docs-gate.yml
   backend:
+    # ハードな時間上限（ASU-113）。当たった場合は上限を上げる前に原因を調べること。
+    timeout-minutes: 15
     needs: docs_gate
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -45,6 +47,8 @@ jobs:
         run: echo "Only allowlisted documentation changed."
 
   tools:
+    # ハードな時間上限（ASU-113）。当たった場合は上限を上げる前に原因を調べること。
+    timeout-minutes: 10
     needs: docs_gate
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -71,6 +75,8 @@ jobs:
         run: echo "Only allowlisted documentation changed."
 
   frontend:
+    # ハードな時間上限（ASU-113）。当たった場合は上限を上げる前に原因を調べること。
+    timeout-minutes: 10
     needs: docs_gate
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
