@@ -5,14 +5,21 @@ Cloudflare のリソース（D1、R2、独自ドメイン）は、このリポ�
 ## デプロイ
 
 ```bash
-cd backend  && npx wrangler deploy
-cd frontend && npm run build && npx wrangler deploy --config dist/server/wrangler.json
+cd backend
+export ARKI_D1_DATABASE_ID="<D1_DATABASE_ID>"
+export ARKI_BLOG_ORIGIN="https://<your-blog-domain>"
+export ARKI_IMAGE_BASE_URL="https://<your-image-domain>"
+npx cf build && npx cf deploy --prebuilt
+
+cd ../frontend && npx cf build && npx cf deploy --prebuilt
 ```
+
+`backend/cloudflare.config.ts` は `ARKI_D1_DATABASE_ID`・`ARKI_BLOG_ORIGIN`・`ARKI_IMAGE_BASE_URL` のいずれかが未設定または空文字だと例外を投げます。
 
 - フロントは Pages ではなく、静的ファイル付きの Worker です（`@astrojs/cloudflare` の出力）。フロントでは KV と Images のバインディングは使いません（Images は API の Worker が使います）。
 - フロントは API を `fetch()` で呼びます。同じゾーンの Worker 同士は、相手が Workers の **独自ドメイン** に載っていれば公開 URL で呼べます（ルートや workers.dev では失敗します）。API にも独自ドメインを付けてください。
 - 独自ドメインの設定には Worker が先に存在している必要があります。先に両方を一度デプロイしてから、ドメインを割り当てます。
-- 本番の `ADMIN_TOKEN` は `npx wrangler secret put ADMIN_TOKEN` で設定します。
+- 本番の `ADMIN_TOKEN` は `npx cf workers secrets update ADMIN_TOKEN --worker arki-api --type secret_text` で設定します。
 
 ## GitHub Actions で自動デプロイ
 
@@ -30,7 +37,7 @@ cd frontend && npm run build && npx wrangler deploy --config dist/server/wrangle
 
 API の Worker は R2 のバケット `arki-images`（バインディング `IMAGES_BUCKET`）と Images（バインディング `IMAGES`）を使います。デプロイ用のトークンには、これらを持つ Worker をデプロイできる権限が要ります。Images は、アップロードのたびに一意の変換として数えられ、月 5,000 件まで無料です。アカウントが旧 Image Resizing の課金のままだと、バインディングを使えません（エラー 9432）。ダッシュボードで Images のプランに切り替えてください。
 
-`ADMIN_TOKEN` は一度だけ手元で `npx wrangler secret put ADMIN_TOKEN` を実行して設定します（Worker に保存され、デプロイでは消えません）。
+`ADMIN_TOKEN` は一度だけ手元で `npx cf workers secrets update ADMIN_TOKEN --worker arki-api --type secret_text` を実行して設定します（Worker に保存され、デプロイでは消えません。非対話では標準入力から値を渡せます）。
 
 ## 管理画面の設定
 
@@ -47,10 +54,10 @@ API の Worker は R2 のバケット `arki-images`（バインディング `IMA
 
 ```bash
 cd frontend
-npx wrangler secret put ADMIN_TOKEN --config dist/server/wrangler.json
-npx wrangler secret put ACCESS_AUD --config dist/server/wrangler.json
-npx wrangler secret put ACCESS_TEAM_DOMAIN --config dist/server/wrangler.json
-npx wrangler secret put ADMIN_EMAIL --config dist/server/wrangler.json
+npx cf workers secrets update ADMIN_TOKEN --worker arki-frontend --type secret_text
+npx cf workers secrets update ACCESS_AUD --worker arki-frontend --type secret_text
+npx cf workers secrets update ACCESS_TEAM_DOMAIN --worker arki-frontend --type secret_text
+npx cf workers secrets update ADMIN_EMAIL --worker arki-frontend --type secret_text
 ```
 
 どれかが無いと `/admin` は 503 を返して閉じたままです。JWT が無い、または合わないときは 401 です。Access の署名鍵を取れないときも 503 です（新しい鍵が出たときは、未知の `kid` で 1 分に 1 回まで取り直します）。`ADMIN_TOKEN` はブラウザには渡りません。
@@ -59,5 +66,5 @@ npx wrangler secret put ADMIN_EMAIL --config dist/server/wrangler.json
 
 記事は git に入らないので、次の 2 つで守ります。
 
-- D1 の Time Travel: 一定期間内の好きな時点に戻せます（`npx wrangler d1 time-travel restore arki-db --timestamp=...`）。
-- 書き出し: `npx wrangler d1 export arki-db --remote --output=arki-YYYYMMDD.sql` を定期的に実行し、**非公開** の場所（private な R2 やローカル）に置きます。このリポジトリには置かないでください。
+- D1 の Time Travel: 一定期間内の好きな時点に戻せます（`npx cf d1 time-travel restore <D1_DATABASE_ID> --timestamp=...`）。
+- 書き出し: `cf` 1.4.0 には `d1 export` がないため、`wrangler` を使って `npx wrangler d1 export arki-db --remote --output=arki-YYYYMMDD.sql` を定期的に実行し、**非公開** の場所（private な R2 やローカル）に置きます。このリポジトリには置かないでください（`backend/` の `node_modules` に `wrangler` が入っていますが、`wrangler` 用の認証が必要です）。

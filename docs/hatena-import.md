@@ -25,19 +25,22 @@ cd tools && npm install
 npx tsx import-hatena.ts <backup-dir>/<your>.hatenablog.com \
   --old-host <your>.hatenablog.com --out ./import.sql
 cd ../backend
-npx wrangler d1 migrations apply arki-db --local                      # 初回だけ。テーブルを作る
-npx wrangler d1 execute arki-db --local  --file=../tools/import.sql   # まず手元で確認
-npx wrangler d1 execute arki-db --remote --file=../tools/import.sql
+export ARKI_D1_DATABASE_ID="<D1_DATABASE_ID>"
+export ARKI_BLOG_ORIGIN="http://localhost:4321"
+export ARKI_IMAGE_BASE_URL="http://localhost:8787"
+npx cf d1 migrations apply "$ARKI_D1_DATABASE_ID" --local                              # 初回だけ。テーブルを作る
+npx cf d1 raw "$ARKI_D1_DATABASE_ID" --local --sql "$(cat ../tools/import.sql)"       # まず手元で確認
+npx cf d1 raw "$ARKI_D1_DATABASE_ID" --sql "$(cat ../tools/import.sql)"               # 本番（cf は既定でリモート）
 ```
 
-本番にもテーブルが要ります。まだなら `migrations apply arki-db --remote` を先に実行してください（[setup.md](setup.md)）。
+本番にもテーブルが要ります。まだなら `npx cf d1 migrations apply <D1_DATABASE_ID>` を先に実行してください（[setup.md](setup.md)）。`cf` のローカル状態は `.cloudflare/state/` に置かれ、`cf dev` と共有されます。
 
 `import.sql` は記事を含むので `.gitignore` 済みです。コミットしないでください。何度流しても、取り込んだ記事（`legacy_url` が入っているもの）だけが入れ替わり、管理画面で書いた記事には触りません。
 
-流したあとは件数を確かめます。`--local` でも `--remote` でも同じ SQL です。
+流したあとは件数を確かめます。`--local` でもリモートでも同じ SQL です。
 
 ```bash
-npx wrangler d1 execute arki-db --remote --command \
+npx cf d1 raw <D1_DATABASE_ID> --sql \
   "SELECT status, count(*) FROM posts GROUP BY status"
 ```
 
@@ -86,12 +89,12 @@ npx tsx migrate-images.ts <backup-dir>/<your>.hatenablog.com \
   --base-url https://<R2 の公開 URL> --bucket <bucket 名> --upload
 ```
 
-- 画像を `tools/out/images/` に取得し、`--upload` を付けると `wrangler r2 object put` で R2 の `legacy/fotolife/...` に置きます。付けなければ取得だけです。
+- 画像を `tools/out/images/` に取得し、`--upload` を付けると `cf r2 objects put` で R2 の `legacy/fotolife/...` に置きます。付けなければ取得だけです。
 - 実行すると `tools/image-map.json`（はてなの URL → 新しい URL）ができます。
 - `import-hatena.ts` を `--image-map ./image-map.json` 付きでもう一度流すと、本文の画像 URL が置き換わります。
 - はてなへの負荷を抑えるため、取得は 0.5 秒おきです。取得済みの画像は飛ばすので、途中で止まっても同じコマンドで続きから進みます。
 - `--base-url` は、バケットに割り当てたカスタムドメインです。`r2.dev` の公開 URL は無効のままで構いません。`--upload` なしで流すと `image-map.json` に仮の URL を入れられますが、本番の URL が決まったら `--upload` 付きで流し直してください。
-- `--upload` は画像 1 枚ごとに `wrangler` を起動するので、938 枚で数十分かかります。
+- `--upload` は画像 1 枚ごとに `cf` を起動するので、938 枚で数十分かかります。
 
 ### 費用
 
@@ -102,6 +105,6 @@ R2 は、保管が月 10GB、書き込みが月 100 万回、読み取りが月 
 アップロード後、`image-map.json` の URL を何枚か `curl` で開き、200 が返ってサイズが手元の `tools/out/images/` と同じことを確かめてから、`--image-map` 付きで取り込み直します。本番の D1 は取り込みのたびに記事が入れ替わるので、先に `--local` で、はてなの画像 URL が残っていないかを見ます。
 
 ```bash
-npx wrangler d1 execute arki-db --local --command \
+npx cf d1 raw <D1_DATABASE_ID> --local --sql \
   "SELECT count(*) FROM posts WHERE content LIKE '%cdn-ak.f.st-hatena.com%'"   # 0 になる
 ```

@@ -147,7 +147,7 @@ Astro.response.headers.set("Cache-Control", PUBLIC_CACHE_CONTROL);
 <li><b>画像:</b> 管理画面から送信 → API が Images で AVIF に変換 → R2 に保存し、公開 URL を返します。</li>
 <li><b>移行:</b> はてなブログのバックアップ（Markdown）→ <code>tools/import-hatena.ts</code> が SQL を生成 → D1 に投入します。</li>
 <li><b>判定:</b> 手元の <code>tools/classify-tiers.ts</code> が API に判定を頼む → API が Workers AI（Clef）に 2 択を聞いて結果を返す → ツールが <code>PATCH</code> で D1 に保存。管理画面では、一覧で tier を確認し、選択、確定、ロック解除ができます。</li>
-<li><b>デプロイ:</b> main の CI 成功後、GitHub Actions が D1 マイグレーション → API → Frontend の順に <code>wrangler deploy</code> します。</li>
+<li><b>デプロイ:</b> main の CI 成功後、GitHub Actions が D1 マイグレーション → API → Frontend の順に <code>cf deploy</code> します。</li>
 </ul>
 <p class="note">詳細は <a href="https://github.com/Asuforce/arki/blob/main/docs/architecture.md">docs/architecture.md</a> を参照してください。</p>
 </Layout>

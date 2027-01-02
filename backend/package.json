@@ -1,8 +1,15 @@
 {
   "name": "arki-backend",
   "private": true,
+  "type": "module",
   "license": "MIT",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy"
+  },
   "devDependencies": {
-    "wrangler": "4.151.1"
+    "cf": "^1.4.0",
+    "wrangler": "^4.177.0"
   }
 }
